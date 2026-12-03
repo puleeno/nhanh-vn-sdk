@@ -44,7 +44,7 @@ function bootNhanhVnClient(bool $useLogger = false, string $logLevel = 'INFO'): 
             'appId' => $config['appId'],
             'businessId' => $config['businessId'],
             'accessToken' => $accessToken,
-            'apiVersion' => '2.0'
+            'apiVersion' => '3.0'
         ];
 
         // Tạo ClientConfig object
@@ -148,7 +148,7 @@ function getClientInfo(): array
             'accessTokenPreview' => $accessToken ? substr($accessToken, 0, 20) . '...' : null,
             'appId' => $config['appId'] ?? null,
             'businessId' => $config['businessId'] ?? null,
-            'apiVersion' => '2.0',
+            'apiVersion' => '3.0',
             'timestamp' => date('Y-m-d H:i:s')
         ];
     } catch (Exception $e) {
