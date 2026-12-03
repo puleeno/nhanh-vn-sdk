@@ -210,7 +210,7 @@ class OAuthExample
         echo '</div>';
 
         echo '<div class="section">';
-        echo '<p><strong>🔄 Để test lại:</strong> <a href="http://nhanh.localhost/callback.php">http://nhanh.localhost/callback.php</a></p>';
+        echo '<p><strong>🔄 Để test lại:</strong> <a href="https://nhanh.localhost/callback.php">https://nhanh.localhost/callback.php</a></p>';
         echo '</div>';
         echo '</div>';
     }
@@ -224,8 +224,9 @@ class OAuthExample
         echo '<h1>🔄 Xử lý OAuth Callback</h1>';
         echo '<hr>';
 
-        // Lấy access code từ query parameters (Nhanh.vn sử dụng accessCode)
+        // Lấy access code và verify code từ query parameters
         $accessCode = $_GET['accessCode'] ?? $_GET['access_code'] ?? null;
+        $verifyCodeFromCallback = $_GET['verifyCode'] ?? $_GET['verify_code'] ?? null;
         $error = $_GET['error'] ?? null;
 
         if ($error) {
@@ -247,9 +248,23 @@ class OAuthExample
             echo '<p><strong>Expected parameters:</strong></p>';
             echo '<ul>';
             echo '<li><code>accessCode</code> - Access code từ Nhanh.vn</li>';
+            echo '<li><code>verifyCode</code> - Verify code từ Nhanh.vn (phải khớp với verifyCode bạn gửi đi)</li>';
             echo '<li><code>error</code> - Mã lỗi (nếu có)</li>';
             echo '<li><code>error_description</code> - Mô tả lỗi (nếu có)</li>';
             echo '</ul>';
+            echo '</div>';
+            echo '</div>';
+            return;
+        }
+
+        // Kiểm tra verifyCode khớp không (bảo mật)
+        $expectedVerifyCode = $this->config['verifyCode'] ?? '';
+        if (!empty($expectedVerifyCode) && $verifyCodeFromCallback !== $expectedVerifyCode) {
+            echo '<div class="status error">';
+            echo '<h2>❌ Verify code không khớp!</h2>';
+            echo '<p><strong>Expected:</strong> ' . htmlspecialchars($expectedVerifyCode) . '</p>';
+            echo '<p><strong>Received:</strong> ' . htmlspecialchars($verifyCodeFromCallback ?? '(rỗng)') . '</p>';
+            echo '<p>Điều này có thể do session hết hạn hoặc request không phải từ app của bạn.</p>';
             echo '</div>';
             echo '</div>';
             return;
@@ -260,6 +275,9 @@ class OAuthExample
         echo '<div class="oauth-info">';
         echo '<p><strong>Access Code:</strong></p>';
         echo '<input type="text" value="' . htmlspecialchars($accessCode) . '" readonly class="url-input" onclick="this.select()">';
+        if (!empty($verifyCodeFromCallback)) {
+            echo '<p><strong>Verify Code (đã xác thực):</strong> ' . htmlspecialchars($verifyCodeFromCallback) . '</p>';
+        }
         echo '<p><small>Access code này sẽ được đổi lấy access token</small></p>';
         echo '</div>';
         echo '</div>';
@@ -269,7 +287,7 @@ class OAuthExample
 
                 try {
             // Đổi access code lấy access token sử dụng SDK
-            $results = $this->exchangeAccessCode($accessCode);
+            $results = $this->exchangeAccessCode($accessCode, $verifyCodeFromCallback);
 
             // Lưu token vào file
             $this->saveTokens($results['accessToken'], $results['businessId']);
@@ -304,7 +322,7 @@ class OAuthExample
             /**
      * Đổi access code lấy access token sử dụng SDK
      */
-    private function exchangeAccessCode(string $accessCode): array
+    private function exchangeAccessCode(string $accessCode, ?string $verifyCodeFromCallback = null): array
     {
         // Sử dụng SDK để đổi access code lấy access token
         try {
@@ -315,19 +333,14 @@ class OAuthExample
                 'returnLink' => $this->config['returnLink'],
             ];
 
-            // Thêm verifyCode nếu có
-            if (!empty($this->config['verifyCode'])) {
-                $configArray['verifyCode'] = $this->config['verifyCode'];
-            }
-
             // Tạo config tạm thời để khởi tạo client
             $tempConfig = new \Puleeno\NhanhVn\Config\ClientConfig($configArray);
 
             // Khởi tạo client tạm thời
             $tempClient = \Puleeno\NhanhVn\Client\NhanhVnClient::getInstance($tempConfig);
 
-            // Sử dụng OAuth service của SDK
-            $verifyCode = $this->config['verifyCode'] ?: null;
+            // Sử dụng OAuth service của SDK - dùng verifyCode từ callback (Nhanh trả về) hoặc từ config
+            $verifyCode = $verifyCodeFromCallback ?? $this->config['verifyCode'] ?? null;
             $result = $tempClient->oauth()->exchangeAccessCode($accessCode, $verifyCode);
 
             // Debug: Log response để xem cấu trúc

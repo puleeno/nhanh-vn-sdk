@@ -2,5 +2,7 @@
     "appId": "",
     "secretKey": "",
     "businessId": "",
-    "returnLink": "https://nhanh.localhost/callback.php"
+    "returnLink": "https://nhanh.localhost/callback.php",
+    "service": "pos",
+    "verifyCode": "AbcDefGhiJkl123456"
 }
