@@ -57,13 +57,21 @@ class OAuthExample
             }
         }
 
-        // businessId và environment có thể để trống ban đầu
+        // businessId, environment, service, verifyCode có thể để trống ban đầu
         if (empty($this->config['businessId'])) {
             $this->config['businessId'] = '';
         }
 
         if (empty($this->config['environment'])) {
             $this->config['environment'] = 'sandbox';
+        }
+
+        if (empty($this->config['service'])) {
+            $this->config['service'] = 'pos';
+        }
+
+        if (empty($this->config['verifyCode'])) {
+            $this->config['verifyCode'] = '';
         }
     }
 
@@ -73,13 +81,13 @@ class OAuthExample
     public function showServerInfo(): void
     {
         echo '<div class="container">';
-        echo '<h1>🚀 Nhanh.vn SDK v2.0 - OAuth Example</h1>';
+        echo '<h1>🚀 Nhanh.vn SDK v3.0 - OAuth Example</h1>';
         echo '<hr>';
 
         echo '<div class="section">';
         echo '<h2>📋 Thông tin Server</h2>';
         echo '<ul>';
-        echo '<li><strong>URL:</strong> http://localhost:8000</li>';
+        echo '<li><strong>URL:</strong> http://nhanh.localhost</li>';
         echo '<li><strong>Port:</strong> 8000</li>';
         echo '<li><strong>PHP Version:</strong> ' . PHP_VERSION . '</li>';
         echo '<li><strong>Server Time:</strong> ' . date('Y-m-d H:i:s') . '</li>';
@@ -94,6 +102,8 @@ class OAuthExample
         echo '<li><strong>Business ID:</strong> ' . htmlspecialchars($this->config['businessId'] ?? 'Chưa có (sẽ có sau khi xác thực)') . '</li>';
         echo '<li><strong>Environment:</strong> ' . htmlspecialchars($this->config['environment']) . '</li>';
         echo '<li><strong>Redirect URL:</strong> ' . htmlspecialchars($this->config['returnLink']) . '</li>';
+        echo '<li><strong>Service:</strong> ' . htmlspecialchars($this->config['service']) . '</li>';
+        echo '<li><strong>Verify Code:</strong> ' . htmlspecialchars($this->config['verifyCode'] ?: '(không có)') . '</li>';
         echo '</ul>';
         echo '</div>';
     }
@@ -132,7 +142,7 @@ class OAuthExample
             $client = $this->initializeClient();
             if ($client) {
                 // Sử dụng SDK method
-                return $client->getOAuthUrl($this->config['returnLink']);
+                return $client->getOAuthUrl($this->config['returnLink'], $this->config['verifyCode'] ?: null, $this->config['service']);
             }
         } catch (\Exception $e) {
             // Log error nhưng không throw
@@ -142,13 +152,18 @@ class OAuthExample
         // Fallback nếu SDK chưa sẵn sàng
         $baseUrl = 'https://nhanh.vn/oauth';
         $params = [
-            'version' => '2.0',
             'appId' => $this->config['appId'],
+            'service' => $this->config['service'],
             'returnLink' => $this->config['returnLink']
         ];
 
+        // Thêm verifyCode nếu có
+        if (!empty($this->config['verifyCode'])) {
+            $params['verifyCode'] = $this->config['verifyCode'];
+        }
+
         // Thêm businessId nếu có
-        if (isset($this->config['businessId'])) {
+        if (!empty($this->config['businessId'])) {
             $params['businessId'] = $this->config['businessId'];
         }
 
@@ -195,7 +210,7 @@ class OAuthExample
         echo '</div>';
 
         echo '<div class="section">';
-        echo '<p><strong>🔄 Để test lại:</strong> <a href="http://localhost:8000/callback.php">http://localhost:8000/callback.php</a></p>';
+        echo '<p><strong>🔄 Để test lại:</strong> <a href="http://nhanh.localhost/callback.php">http://nhanh.localhost/callback.php</a></p>';
         echo '</div>';
         echo '</div>';
     }
@@ -270,7 +285,7 @@ class OAuthExample
             echo '<div class="section">';
             echo '<h3>📱 Bây giờ bạn có thể sử dụng SDK để gọi API:</h3>';
             echo '<ul>';
-            echo '<li><a href="http://localhost:8000">Truy cập trang chính</a></li>';
+            echo '<li><a href="http://nhanh.localhost">Truy cập trang chính</a></li>';
             echo '<li>Hoặc sử dụng trong code PHP</li>';
             echo '</ul>';
             echo '</div>';
@@ -297,9 +312,13 @@ class OAuthExample
             $configArray = [
                 'appId' => $this->config['appId'],
                 'secretKey' => $this->config['secretKey'],
-                'returnLink' => $this->config['returnLink'], // Thêm returnLink để được nhận diện là OAuth flow
-                'apiVersion' => '2.0'
+                'returnLink' => $this->config['returnLink'],
             ];
+
+            // Thêm verifyCode nếu có
+            if (!empty($this->config['verifyCode'])) {
+                $configArray['verifyCode'] = $this->config['verifyCode'];
+            }
 
             // Tạo config tạm thời để khởi tạo client
             $tempConfig = new \Puleeno\NhanhVn\Config\ClientConfig($configArray);
@@ -308,7 +327,8 @@ class OAuthExample
             $tempClient = \Puleeno\NhanhVn\Client\NhanhVnClient::getInstance($tempConfig);
 
             // Sử dụng OAuth service của SDK
-            $result = $tempClient->oauth()->exchangeAccessCode($accessCode);
+            $verifyCode = $this->config['verifyCode'] ?: null;
+            $result = $tempClient->oauth()->exchangeAccessCode($accessCode, $verifyCode);
 
             // Debug: Log response để xem cấu trúc
             error_log("Nhanh.vn API Response via SDK: " . json_encode($result));

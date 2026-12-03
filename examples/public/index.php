@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nhanh.vn SDK v2.0 - Examples</title>
+    <title>Nhanh.vn SDK v3.0 - Examples</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div class="container">
-        <h1>🚀 Nhanh.vn SDK v0.4.0</h1>
-        <p class="subtitle">PHP SDK tiêu chuẩn để tích hợp với Nhanh.vn API v2.0</p>
+        <h1>🚀 Nhanh.vn SDK v3.0</h1>
+        <p class="subtitle">PHP SDK tiêu chuẩn để tích hợp với Nhanh.vn API v3.0</p>
         <hr>
 
         <div class="section">

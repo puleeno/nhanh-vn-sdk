@@ -21,7 +21,7 @@ Chỉnh sửa file `auth.json` với thông tin thực của bạn:
 {
     "appId": "YOUR_APP_ID",
     "secretKey": "YOUR_SECRET_KEY",
-    "redirectUrl": "http://localhost:8000/callback",
+    "redirectUrl": "http://nhanh.localhost/callback",
     "environment": "sandbox"
 }
 ```
