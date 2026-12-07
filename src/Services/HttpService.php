@@ -43,81 +43,136 @@ class HttpService
      */
     public function callApi(string $endpoint, array|string|int $data = []): array
     {
-        try {
-            $url = $this->buildUrl($endpoint);
+        $maxRetries = 3;
+        $attempt = 0;
 
-            $headers = [
-                'Content-Type' => 'application/json',
-            ];
-            $accessToken = $this->config->getAccessToken();
-            if (!empty($accessToken)) {
-                $headers['Authorization'] = $accessToken;
+        while (true) {
+            try {
+                $url = $this->buildUrl($endpoint);
+
+                $headers = [
+                    'Content-Type' => 'application/json',
+                ];
+                $accessToken = $this->config->getAccessToken();
+                if (!empty($accessToken)) {
+                    $headers['Authorization'] = $accessToken;
+                }
+
+                $body = $this->normalizeBody($data);
+
+                $this->logger->info('HttpService::callApi() request', [
+                    'endpoint' => $endpoint,
+                    'url' => $url,
+                    'hasAuth' => !empty($accessToken),
+                    'attempt' => $attempt + 1,
+                ]);
+                $this->logger->debug('HttpService::callApi() payload', ['body' => $body]);
+
+                $options = [
+                    'headers' => $headers,
+                    'query' => $this->buildQuery(),
+                ];
+                // Always send JSON body for v3 POST endpoints (empty object/array acceptable)
+                $options['json'] = $body;
+
+                $response = $this->httpClient->post($url, $options);
+
+                $responseBody = (string) $response->getBody()->getContents();
+                $responseData = json_decode($responseBody, true);
+
+                $this->logger->debug('HttpService::callApi() response', ['body' => $responseBody]);
+
+                if ($responseData === null || !is_array($responseData)) {
+                    throw new ApiException(
+                        'Không thể parse JSON response',
+                        0,
+                        null,
+                        $response->getStatusCode(),
+                        $responseBody
+                    );
+                }
+
+                if (!array_key_exists('code', $responseData)) {
+                    throw new ApiException(
+                        "Response không có field 'code'",
+                        0,
+                        null,
+                        $response->getStatusCode(),
+                        $responseBody
+                    );
+                }
+
+                // Handle rate limit (ERR_429) - wait and retry
+                if ((int) $responseData['code'] !== 1) {
+                    $errorCode = (string) ($responseData['errorCode'] ?? '');
+                    $errorData = is_array($responseData['errorData'] ?? null) ? $responseData['errorData'] : [];
+
+                    if ($errorCode === 'ERR_429' && $attempt < $maxRetries) {
+                        $waitSeconds = $this->calculateRateLimitWait($errorData, $attempt);
+                        if ($waitSeconds > 0) {
+                            $this->logger->warning('Rate limit hit (ERR_429), waiting before retry', [
+                                'endpoint' => $endpoint,
+                                'attempt' => $attempt + 1,
+                                'maxRetries' => $maxRetries,
+                                'waitSeconds' => $waitSeconds,
+                                'errorData' => $errorData,
+                            ]);
+                            sleep($waitSeconds);
+                            $attempt++;
+                            continue;
+                        }
+                    }
+
+                    $messages = $this->extractErrorMessage($responseData);
+                    throw new ApiException(
+                        'API Error: ' . $messages,
+                        (int) ($responseData['code'] ?? 0),
+                        null,
+                        $response->getStatusCode(),
+                        $responseBody,
+                        $errorCode,
+                        $errorData
+                    );
+                }
+
+                return $responseData;
+            } catch (GuzzleException $e) {
+                throw new NetworkException('Network error: ' . $e->getMessage(), 0, $e);
+            } catch (ApiException $e) {
+                throw $e;
+            } catch (Exception $e) {
+                throw new ApiException('API error: ' . $e->getMessage(), 0, $e);
             }
-
-            $body = $this->normalizeBody($data);
-
-            $this->logger->info('HttpService::callApi() request', [
-                'endpoint' => $endpoint,
-                'url' => $url,
-                'hasAuth' => !empty($accessToken),
-            ]);
-            $this->logger->debug('HttpService::callApi() payload', ['body' => $body]);
-
-            $options = [
-                'headers' => $headers,
-                'query' => $this->buildQuery(),
-            ];
-            // Always send JSON body for v3 POST endpoints (empty object/array acceptable)
-            $options['json'] = $body;
-
-            $response = $this->httpClient->post($url, $options);
-
-            $responseBody = (string) $response->getBody()->getContents();
-            $responseData = json_decode($responseBody, true);
-
-            $this->logger->debug('HttpService::callApi() response', ['body' => $responseBody]);
-
-            if ($responseData === null || !is_array($responseData)) {
-                throw new ApiException(
-                    'Không thể parse JSON response',
-                    0,
-                    null,
-                    $response->getStatusCode(),
-                    $responseBody
-                );
-            }
-
-            if (!array_key_exists('code', $responseData)) {
-                throw new ApiException(
-                    "Response không có field 'code'",
-                    0,
-                    null,
-                    $response->getStatusCode(),
-                    $responseBody
-                );
-            }
-
-            if ((int) $responseData['code'] !== 1) {
-                $messages = $this->extractErrorMessage($responseData);
-                throw new ApiException(
-                    'API Error: ' . $messages,
-                    (int) ($responseData['code'] ?? 0),
-                    null,
-                    $response->getStatusCode(),
-                    $responseBody,
-                    (string) ($responseData['errorCode'] ?? ''),
-                    is_array($responseData['errorData'] ?? null) ? $responseData['errorData'] : []
-                );
-            }
-
-            return $responseData;
-        } catch (GuzzleException $e) {
-            throw new NetworkException('Network error: ' . $e->getMessage(), 0, $e);
-        } catch (ApiException $e) {
-            throw $e;
-        } catch (Exception $e) {
-            throw new ApiException('API error: ' . $e->getMessage(), 0, $e);
         }
+    }
+
+    /**
+     * Calculate wait time from rate limit error data.
+     *
+     * @param array $errorData Expected keys: lockedSeconds, unlockedAt (unix timestamp)
+     * @param int $attempt Current retry attempt (0-indexed)
+     */
+    private function calculateRateLimitWait(array $errorData, int $attempt): int
+    {
+        // Prefer unlockedAt (absolute timestamp) if provided
+        if (isset($errorData['unlockedAt']) && is_numeric($errorData['unlockedAt'])) {
+            $unlockedAt = (int) $errorData['unlockedAt'];
+            $wait = $unlockedAt - time();
+            if ($wait > 0) {
+                return min($wait, 300); // Cap at 5 minutes
+            }
+        }
+
+        // Fallback to lockedSeconds
+        if (isset($errorData['lockedSeconds']) && is_numeric($errorData['lockedSeconds'])) {
+            $wait = (int) $errorData['lockedSeconds'];
+            if ($wait > 0) {
+                return min($wait, 300);
+            }
+        }
+
+        // Default: exponential backoff (1s, 2s, 4s...)
+        return 1 << $attempt;
     }
 
     /**

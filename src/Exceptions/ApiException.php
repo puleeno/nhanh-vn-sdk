@@ -103,11 +103,11 @@ class ApiException extends Exception
     }
 
     /**
-     * Kiểm tra có phải lỗi rate limit không
+     * Kiểm tra có phải lỗi rate limit không (HTTP 429 hoặc errorCode ERR_429)
      */
     public function isRateLimitError(): bool
     {
-        return $this->httpStatusCode === 429;
+        return $this->httpStatusCode === 429 || $this->errorCode === 'ERR_429';
     }
 
     /**
